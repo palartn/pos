@@ -11,7 +11,9 @@ use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use App\Http\Controllers\LabelController;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 class ProductResource extends Resource
 {
@@ -74,7 +76,35 @@ class ProductResource extends Resource
                     ->query(fn (Builder $q) => $q->whereColumn('stock', '<=', 'min_stock')),
                 Tables\Filters\TernaryFilter::make('is_active')->label('الحالة')->trueLabel('فعّال')->falseLabel('غير فعّال'),
             ])
-            ->actions([Tables\Actions\EditAction::make()]);
+            ->actions([
+                Tables\Actions\Action::make('label')
+                    ->label('ملصق')
+                    ->icon('heroicon-o-qr-code')
+                    ->color('gray')
+                    ->visible(fn ($record) => filled($record->barcode))
+                    ->url(fn ($record) => route('labels.print', ['items' => [$record->id => 1]]))
+                    ->openUrlInNewTab(),
+                Tables\Actions\EditAction::make(),
+            ])
+            ->bulkActions([
+                Tables\Actions\BulkAction::make('labels')
+                    ->label('طباعة ملصقات باركود')
+                    ->icon('heroicon-o-qr-code')
+                    ->deselectRecordsAfterCompletion()
+                    ->modalHeading('طباعة ملصقات للأصناف المحددة')
+                    ->form([
+                        Forms\Components\Select::make('size')->label('المقاس')
+                            ->options(collect(LabelController::SIZES)->map(fn ($s) => $s['name'])->all())
+                            ->default('50x30')->selectablePlaceholder(false)->required(),
+                        Forms\Components\TextInput::make('copies')->label('عدد الملصقات لكل صنف')
+                            ->numeric()->integer()->minValue(1)->maxValue(200)->default(1)->required(),
+                    ])
+                    ->action(function (Collection $records, array $data) {
+                        $items = $records->take(300)->mapWithKeys(fn ($p) => [$p->id => (int) $data['copies']])->all();
+
+                        return redirect(route('labels.print', ['items' => $items, 'size' => $data['size']]));
+                    }),
+            ]);
     }
 
     public static function getPages(): array

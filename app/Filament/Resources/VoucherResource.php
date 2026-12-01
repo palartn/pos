@@ -92,18 +92,18 @@ class VoucherResource extends Resource
                 Tables\Columns\TextColumn::make('created_at')->label('التاريخ')->dateTime('Y-m-d H:i')->sortable(),
                 Tables\Columns\TextColumn::make('customer.name')->label('العميل')->searchable(),
                 Tables\Columns\TextColumn::make('amount')->label('المبلغ')
-                    ->formatStateUsing(fn ($s) => Ledger::money($s))->weight('bold')
+                    ->formatStateUsing(fn ($state) => Ledger::money($state))->weight('bold')
                     ->summarize(Tables\Columns\Summarizers\Summarizer::make()->label('إجمالي السندات السارية')
                         ->using(fn ($query) => (float) $query->where('status', 'active')->sum('amount'))
-                        ->formatStateUsing(fn ($s) => Ledger::money($s))),
+                        ->formatStateUsing(fn ($state) => Ledger::money($state))),
                 Tables\Columns\TextColumn::make('payment_method')->label('طريقة الدفع')
-                    ->formatStateUsing(fn ($s) => PaymentMethod::tryFrom($s)?->label() ?? $s),
+                    ->formatStateUsing(fn ($state) => PaymentMethod::tryFrom($state)?->label() ?? $state),
                 Tables\Columns\TextColumn::make('payment_details')->label('التفاصيل')->placeholder('—')->toggleable(),
                 Tables\Columns\TextColumn::make('balance_after')->label('الدين بعد السند')
-                    ->formatStateUsing(fn ($s) => Ledger::money($s))->toggleable(),
+                    ->formatStateUsing(fn ($state) => Ledger::money($state))->toggleable(),
                 Tables\Columns\TextColumn::make('status')->label('الحالة')->badge()
-                    ->formatStateUsing(fn ($s) => $s === 'active' ? 'ساري' : 'ملغى')
-                    ->color(fn ($s) => $s === 'active' ? 'success' : 'danger'),
+                    ->formatStateUsing(fn ($state) => $state === 'active' ? 'ساري' : 'ملغى')
+                    ->color(fn ($state) => $state === 'active' ? 'success' : 'danger'),
                 Tables\Columns\TextColumn::make('user.name')->label('أصدره')->placeholder('—')->toggleable(),
             ])
             ->filters([

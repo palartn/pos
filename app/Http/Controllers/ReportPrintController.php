@@ -15,7 +15,7 @@ use Illuminate\Http\Request;
 class ReportPrintController extends Controller
 {
     /** @var array<string, class-string<BaseReport>> */
-    private const REPORTS = [
+    public const REPORTS = [
         'sales' => SalesReport::class,
         'profit' => ProfitReport::class,
         'top-products' => TopProductsReport::class,

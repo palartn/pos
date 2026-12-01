@@ -8,6 +8,8 @@
                 {{-- يفتح صفحة طباعة مستقلة بالفلاتر الحالية --}}
                 <a class="rp-btn" href="{{ $this->printUrl() }}" target="_blank" rel="noopener"
                    style="display:inline-block;text-decoration:none">🖨️ طباعة التقرير</a>
+                <a class="rp-btn" href="{{ $this->exportUrl() }}"
+                   style="display:inline-block;text-decoration:none;margin-inline-start:.4rem">📊 تصدير Excel</a>
             </div>
         </div>
 

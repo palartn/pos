@@ -75,6 +75,14 @@ abstract class BaseReport extends Page implements HasForms
         return route('reports.print', array_merge(['report' => static::printKey()], $filters));
     }
 
+    /** رابط تنزيل التقرير بصيغة Excel بالفلاتر الحالية */
+    public function exportUrl(): string
+    {
+        $filters = array_filter($this->filters ?? [], fn ($v) => $v !== null && $v !== '');
+
+        return route('reports.export', array_merge(['report' => static::printKey()], $filters));
+    }
+
     /** بيانات التقرير للطباعة (تُستدعى من ReportPrintController) */
     public static function printData(array $filters): array
     {

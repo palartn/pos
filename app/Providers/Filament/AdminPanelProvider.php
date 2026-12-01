@@ -19,6 +19,8 @@ use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\PaymentVoucherController;
 use App\Http\Controllers\ReceiptController;
+use App\Http\Controllers\LabelController;
+use App\Http\Controllers\ReportExportController;
 use App\Http\Controllers\ReportPrintController;
 use App\Http\Controllers\VoucherController;
 use Illuminate\Session\Middleware\StartSession;
@@ -31,6 +33,8 @@ class AdminPanelProvider extends PanelProvider
         // طباعة إيصال الفاتورة (يتحقق المتحكم من الدخول والصلاحية)
         Route::middleware('web')->get('receipts/{sale}', [ReceiptController::class, 'show'])->name('receipts.show');
         Route::middleware('web')->get('reports-print/{report}', [ReportPrintController::class, 'show'])->name('reports.print');
+        Route::middleware('web')->get('reports-export/{report}', [ReportExportController::class, 'show'])->name('reports.export');
+        Route::middleware('web')->get('labels', [LabelController::class, 'show'])->name('labels.print');
         Route::middleware('web')->get('vouchers/{voucher}', [VoucherController::class, 'show'])->name('vouchers.show');
         Route::middleware('web')->get('payment-vouchers/{paymentVoucher}', [PaymentVoucherController::class, 'show'])->name('payment-vouchers.show');
     }
