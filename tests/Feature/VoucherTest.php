@@ -217,6 +217,17 @@ class VoucherTest extends TestCase
         $this->actingAs($this->makeUser('storekeeper'))->get(route('vouchers.show', $v))->assertForbidden();
     }
 
+    public function test_filament_voucher_list_renders_formatted_columns(): void
+    {
+        $this->manager->forceFill(['is_active' => true])->save();
+        $this->actingAs($this->manager);
+        $voucher = $this->svc()->receive($this->customer, 10);
+
+        $this->get('/admin/vouchers')
+            ->assertOk()
+            ->assertSee($voucher->number);
+    }
+
     public function test_cancel_and_sequence_permissions_belong_to_the_general_manager_only(): void
     {
         foreach (['vouchers.cancel', 'sequences.manage'] as $permission) {
