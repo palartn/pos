@@ -27,7 +27,7 @@ class DebtLedgerTest extends TestCase
         $this->shift = $this->openShift($this->user);
     }
 
-    private function from()
+    private function dateFrom()
     {
         return now()->subDay();
     }
@@ -46,7 +46,7 @@ class DebtLedgerTest extends TestCase
         app(CheckoutService::class)->checkout([$milk->id => 4], ['payment_method' => 'credit', 'customer_id' => $c->id], $this->shift, $this->user->id);
         $c->addTransaction(LedgerType::Payment, 8, ['payment_method' => 'cash', 'description' => 'دفعة']);
 
-        $entries = app(DebtLedgerService::class)->entries($this->from(), $this->until());
+        $entries = app(DebtLedgerService::class)->entries($this->dateFrom(), $this->until());
 
         $this->assertCount(2, $entries);
         $this->assertSame('أحمد', $entries[0]['customer']);
@@ -69,10 +69,10 @@ class DebtLedgerTest extends TestCase
         $b->addTransaction(LedgerType::Debt, 50);
         $svc = app(DebtLedgerService::class);
 
-        $this->assertCount(3, $svc->entries($this->from(), $this->until()));
-        $this->assertCount(2, $svc->entries($this->from(), $this->until(), $a->id));
-        $this->assertCount(1, $svc->entries($this->from(), $this->until(), $a->id, 'payment'));
-        $this->assertCount(2, $svc->entries($this->from(), $this->until(), null, 'debt'));
+        $this->assertCount(3, $svc->entries($this->dateFrom(), $this->until()));
+        $this->assertCount(2, $svc->entries($this->dateFrom(), $this->until(), $a->id));
+        $this->assertCount(1, $svc->entries($this->dateFrom(), $this->until(), $a->id, 'payment'));
+        $this->assertCount(2, $svc->entries($this->dateFrom(), $this->until(), null, 'debt'));
         $this->assertCount(0, $svc->entries(now()->addDays(5), now()->addDays(6)));
     }
 
@@ -84,7 +84,7 @@ class DebtLedgerTest extends TestCase
         $a->addTransaction(LedgerType::Payment, 30);
         $b->addTransaction(LedgerType::Debt, 50);
 
-        $s = app(DebtLedgerService::class)->summary($this->from(), $this->until());
+        $s = app(DebtLedgerService::class)->summary($this->dateFrom(), $this->until());
 
         $this->assertMoney(150, $s['debts']);
         $this->assertMoney(30, $s['payments']);
@@ -101,7 +101,7 @@ class DebtLedgerTest extends TestCase
         $big->addTransaction(LedgerType::Debt, 200);
         $big->addTransaction(LedgerType::Payment, 50);
 
-        $rows = app(DebtLedgerService::class)->perCustomer($this->from(), $this->until());
+        $rows = app(DebtLedgerService::class)->perCustomer($this->dateFrom(), $this->until());
 
         $this->assertSame('كبير', $rows[0]['customer']);
         $this->assertMoney(200, $rows[0]['debts']);

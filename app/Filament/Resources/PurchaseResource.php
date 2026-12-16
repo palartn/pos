@@ -56,12 +56,9 @@ class PurchaseResource extends Resource
                 Forms\Components\Select::make('supplier_id')->label('المورد')
                     ->relationship('supplier', 'name', fn (Builder $q) => $q->where('is_active', true))
                     ->searchable()->preload()->required(),
-                Forms\Components\Select::make('warehouse_id')->label('المخزن المستلِم')
-                    ->relationship('warehouse', 'name', fn (Builder $q) => $q->where('is_active', true))
-                    ->default(fn () => Warehouse::defaultOrCreate()->id)->required(),
                 Forms\Components\DatePicker::make('purchase_date')->label('تاريخ الفاتورة')->default(now())->required(),
                 Forms\Components\TextInput::make('supplier_invoice_no')->label('رقم فاتورة المورد')->maxLength(100),
-            ])->columns(4),
+            ])->columns(3),
 
             Forms\Components\Section::make('الأصناف')->schema([
                 Forms\Components\Repeater::make('items')
@@ -72,6 +69,7 @@ class PurchaseResource extends Resource
                             ->afterStateUpdated(function ($state, Set $set) {
                                 if ($state) {
                                     $set('unit_cost', (float) Product::whereKey($state)->value('cost_price'));
+                                    $set('warehouse_id', Product::whereKey($state)->value('warehouse_id'));
                                 }
                             })
                             ->columnSpan(2),
@@ -79,8 +77,11 @@ class PurchaseResource extends Resource
                             ->numeric()->step(0.001)->minValue(0.001)->default(1)->required()->live(onBlur: true),
                         Forms\Components\TextInput::make('unit_cost')->label('سعر الشراء (₪)')
                             ->numeric()->step(0.01)->minValue(0)->required()->live(onBlur: true),
+                        Forms\Components\Select::make('warehouse_id')->label('المخزن')
+                            ->options(fn () => Warehouse::where('is_active', true)->orderBy('name')->pluck('name', 'id'))
+                            ->default(fn () => Warehouse::defaultOrCreate()->id)->required(),
                     ])
-                    ->columns(4)
+                    ->columns(5)
                     ->defaultItems(1)->minItems(1)
                     ->addActionLabel('إضافة صنف')
                     ->live(),
@@ -116,17 +117,20 @@ class PurchaseResource extends Resource
     {
         return $table
             ->defaultSort('id', 'desc')
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['supplier', 'warehouse', 'items.warehouse']))
             ->columns([
                 Tables\Columns\TextColumn::make('invoice_number')->label('رقم الفاتورة')->searchable()->weight('bold'),
                 Tables\Columns\TextColumn::make('purchase_date')->label('التاريخ')->date('Y-m-d')->sortable(),
                 Tables\Columns\TextColumn::make('supplier.name')->label('المورد')->searchable(),
                 Tables\Columns\TextColumn::make('supplier_invoice_no')->label('فاتورة المورد')->placeholder('—')->toggleable(),
-                Tables\Columns\TextColumn::make('total')->label('الإجمالي')->formatStateUsing(fn ($s) => Ledger::money($s))->sortable(),
-                Tables\Columns\TextColumn::make('paid')->label('المدفوع')->formatStateUsing(fn ($s) => Ledger::money($s)),
+                Tables\Columns\TextColumn::make('total')->label('الإجمالي')->formatStateUsing(fn ($state) => Ledger::money($state))->sortable(),
+                Tables\Columns\TextColumn::make('paid')->label('المدفوع')->formatStateUsing(fn ($state) => Ledger::money($state)),
                 Tables\Columns\TextColumn::make('due_amount')->label('المتبقي')
-                    ->formatStateUsing(fn ($s) => Ledger::money($s))
-                    ->color(fn ($s) => (float) $s > 0 ? 'danger' : 'success'),
-                Tables\Columns\TextColumn::make('warehouse.name')->label('المخزن')->toggleable(),
+                    ->formatStateUsing(fn ($state) => Ledger::money($state))
+                    ->color(fn ($state) => (float) $state > 0 ? 'danger' : 'success'),
+                Tables\Columns\TextColumn::make('warehouses')->label('المخزن')
+                    ->state(fn ($record) => $record->items->map(fn ($i) => $i->warehouse?->name)->filter()->unique()->implode('، ') ?: ($record->warehouse?->name ?? '—'))
+                    ->toggleable(),
                 Tables\Columns\TextColumn::make('user.name')->label('المستخدم')->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([

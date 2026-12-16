@@ -54,11 +54,8 @@ class PurchaseReturnResource extends Resource
                 Forms\Components\Select::make('supplier_id')->label('المورد')
                     ->relationship('supplier', 'name', fn (Builder $q) => $q->where('is_active', true))
                     ->searchable()->preload()->required(),
-                Forms\Components\Select::make('warehouse_id')->label('المخزن المُخرِج منه')
-                    ->relationship('warehouse', 'name', fn (Builder $q) => $q->where('is_active', true))
-                    ->default(fn () => Warehouse::defaultOrCreate()->id)->required(),
                 Forms\Components\DatePicker::make('return_date')->label('التاريخ')->default(now())->required(),
-            ])->columns(3),
+            ])->columns(2),
 
             Forms\Components\Section::make('الأصناف المرتجعة')->schema([
                 Forms\Components\Repeater::make('items')
@@ -69,6 +66,7 @@ class PurchaseReturnResource extends Resource
                             ->afterStateUpdated(function ($state, Set $set) {
                                 if ($state) {
                                     $set('unit_cost', (float) Product::whereKey($state)->value('cost_price'));
+                                    $set('warehouse_id', Product::whereKey($state)->value('warehouse_id'));
                                 }
                             })
                             ->columnSpan(2),
@@ -76,8 +74,11 @@ class PurchaseReturnResource extends Resource
                             ->numeric()->step(0.001)->minValue(0.001)->default(1)->required()->live(onBlur: true),
                         Forms\Components\TextInput::make('unit_cost')->label('سعر الشراء (₪)')
                             ->numeric()->step(0.01)->minValue(0)->required()->live(onBlur: true),
+                        Forms\Components\Select::make('warehouse_id')->label('المخزن المُخرَج منه')
+                            ->options(fn () => Warehouse::where('is_active', true)->orderBy('name')->pluck('name', 'id'))
+                            ->default(fn () => Warehouse::defaultOrCreate()->id)->required(),
                     ])
-                    ->columns(4)
+                    ->columns(5)
                     ->defaultItems(1)->minItems(1)
                     ->addActionLabel('إضافة صنف')
                     ->live(),
@@ -104,14 +105,17 @@ class PurchaseReturnResource extends Resource
     {
         return $table
             ->defaultSort('id', 'desc')
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['supplier', 'warehouse', 'items.warehouse']))
             ->columns([
                 Tables\Columns\TextColumn::make('return_number')->label('رقم المرتجع')->searchable()->weight('bold'),
                 Tables\Columns\TextColumn::make('return_date')->label('التاريخ')->date('Y-m-d')->sortable(),
                 Tables\Columns\TextColumn::make('supplier.name')->label('المورد')->searchable(),
-                Tables\Columns\TextColumn::make('total')->label('الإجمالي')->formatStateUsing(fn ($s) => Ledger::money($s)),
-                Tables\Columns\TextColumn::make('credited')->label('خُصم من المستحق')->formatStateUsing(fn ($s) => Ledger::money($s)),
-                Tables\Columns\TextColumn::make('refunded')->label('مُسترَد نقداً')->formatStateUsing(fn ($s) => Ledger::money($s)),
-                Tables\Columns\TextColumn::make('warehouse.name')->label('المخزن')->toggleable(),
+                Tables\Columns\TextColumn::make('total')->label('الإجمالي')->formatStateUsing(fn ($state) => Ledger::money($state)),
+                Tables\Columns\TextColumn::make('credited')->label('خُصم من المستحق')->formatStateUsing(fn ($state) => Ledger::money($state)),
+                Tables\Columns\TextColumn::make('refunded')->label('مُسترَد نقداً')->formatStateUsing(fn ($state) => Ledger::money($state)),
+                Tables\Columns\TextColumn::make('warehouses')->label('المخزن')
+                    ->state(fn ($record) => $record->items->map(fn ($i) => $i->warehouse?->name)->filter()->unique()->implode('، ') ?: ($record->warehouse?->name ?? '—'))
+                    ->toggleable(),
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('supplier_id')->label('المورد')->relationship('supplier', 'name'),

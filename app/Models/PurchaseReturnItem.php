@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PurchaseReturnItem extends Model
 {
-    protected $fillable = ['purchase_return_id', 'product_id', 'product_name', 'quantity', 'unit_cost', 'total'];
+    protected $fillable = ['purchase_return_id', 'product_id', 'warehouse_id', 'product_name', 'quantity', 'unit_cost', 'total'];
 
     protected $casts = [
         'quantity' => 'decimal:3',
@@ -18,6 +18,11 @@ class PurchaseReturnItem extends Model
     public function purchaseReturn(): BelongsTo
     {
         return $this->belongsTo(PurchaseReturn::class);
+    }
+
+    public function warehouse(): BelongsTo
+    {
+        return $this->belongsTo(Warehouse::class);
     }
 
     public function product(): BelongsTo

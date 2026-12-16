@@ -7,8 +7,10 @@ use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseReturn;
 use App\Models\Supplier;
+use App\Models\Warehouse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 class PurchaseService
 {
@@ -22,17 +24,33 @@ class PurchaseService
 
         $products = Product::whereIn('id', $items->pluck('product_id'))->get()->keyBy('id');
 
-        return $items->map(function ($i) use ($products) {
+        return $items->map(function ($i) use ($products, $data) {
             $qty = round((float) $i['quantity'], 3);
             $cost = round((float) $i['unit_cost'], 2);
+
+            // المخزن: المحدَّد في السطر، ثم في رأس المستند، ثم مخزن الصنف، ثم الافتراضي
+            $wid = ! empty($i['warehouse_id']) ? (int) $i['warehouse_id']
+                : (! empty($data['warehouse_id']) ? (int) $data['warehouse_id']
+                    : (int) ($products[$i['product_id']]->warehouse_id ?: Warehouse::defaultOrCreate()->id));
+
+            if (! Warehouse::whereKey($wid)->exists()) {
+                throw new RuntimeException('المخزن غير موجود');
+            }
 
             return [
                 'product' => $products[$i['product_id']],
                 'qty' => $qty,
                 'cost' => $cost,
                 'total' => round($qty * $cost, 2),
+                'warehouseId' => $wid,
             ];
         });
+    }
+
+    /** المخزن المسجَّل في رأس المستند: المحدَّد، وإلا مخزن أول سطر */
+    private function headerWarehouse(array $data, \Illuminate\Support\Collection $lines): int
+    {
+        return ! empty($data['warehouse_id']) ? (int) $data['warehouse_id'] : (int) $lines->first()['warehouseId'];
     }
 
     /** استلام فاتورة شراء: يزيد المخزون ويسجّل مستحق المورد والدفعة */
@@ -54,7 +72,7 @@ class PurchaseService
                 'invoice_number' => 'TMP-' . uniqid(),
                 'supplier_invoice_no' => $data['supplier_invoice_no'] ?? null,
                 'supplier_id' => $data['supplier_id'],
-                'warehouse_id' => $data['warehouse_id'],
+                'warehouse_id' => $this->headerWarehouse($data, $lines),
                 'user_id' => auth()->id(),
                 'purchase_date' => $data['purchase_date'],
                 'subtotal' => $subtotal,
@@ -74,13 +92,14 @@ class PurchaseService
             foreach ($lines as $l) {
                 $purchase->items()->create([
                     'product_id' => $l['product']->id,
+                    'warehouse_id' => $l['warehouseId'],
                     'product_name' => $l['product']->name,
                     'quantity' => $l['qty'],
                     'unit_cost' => $l['cost'],
                     'total' => $l['total'],
                 ]);
 
-                $stock->adjust($l['product']->id, (int) $data['warehouse_id'], $l['qty'], 'purchase', $purchase->invoice_number);
+                $stock->adjust($l['product']->id, $l['warehouseId'], $l['qty'], 'purchase', $purchase->invoice_number);
 
                 // آخر سعر شراء يصبح سعر التكلفة للصنف
                 $l['product']->update(['cost_price' => $l['cost']]);
@@ -117,7 +136,7 @@ class PurchaseService
             $return = PurchaseReturn::create([
                 'return_number' => 'TMP-' . uniqid(),
                 'supplier_id' => $data['supplier_id'],
-                'warehouse_id' => $data['warehouse_id'],
+                'warehouse_id' => $this->headerWarehouse($data, $lines),
                 'user_id' => auth()->id(),
                 'return_date' => $data['return_date'],
                 'total' => $total,
@@ -131,6 +150,7 @@ class PurchaseService
             foreach ($lines as $l) {
                 $return->items()->create([
                     'product_id' => $l['product']->id,
+                    'warehouse_id' => $l['warehouseId'],
                     'product_name' => $l['product']->name,
                     'quantity' => $l['qty'],
                     'unit_cost' => $l['cost'],
@@ -138,7 +158,7 @@ class PurchaseService
                 ]);
 
                 // يرفض الإرجاع إن كانت الكمية في المخزن لا تكفي
-                $stock->adjust($l['product']->id, (int) $data['warehouse_id'], -$l['qty'], 'purchase_return', $return->return_number);
+                $stock->adjust($l['product']->id, $l['warehouseId'], -$l['qty'], 'purchase_return', $return->return_number);
             }
 
             $supplier = Supplier::whereKey($data['supplier_id'])->lockForUpdate()->firstOrFail();

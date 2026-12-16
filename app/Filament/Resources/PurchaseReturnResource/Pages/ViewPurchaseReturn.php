@@ -15,6 +15,7 @@ class ViewPurchaseReturn extends ViewRecord
             'product_id' => $i->product_id,
             'quantity' => (float) $i->quantity,
             'unit_cost' => (float) $i->unit_cost,
+            'warehouse_id' => $i->warehouse_id,
         ])->all();
 
         return $data;
