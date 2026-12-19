@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Product extends Model
 {
     protected $fillable = [
-        'category_id', 'warehouse_id', 'name', 'barcode', 'unit', 'sold_by_weight',
+        'category_id', 'warehouse_id', 'feeder_warehouse_id', 'name', 'barcode', 'unit', 'sold_by_weight',
         'cost_price', 'retail_price', 'wholesale_price',
         'stock', 'min_stock', 'is_active',
     ];
@@ -32,6 +32,29 @@ class Product extends Model
                 $p->warehouse_id = Warehouse::defaultOrCreate()->id;
             }
         });
+    }
+
+    public function feederWarehouse(): BelongsTo
+    {
+        return $this->belongsTo(Warehouse::class, 'feeder_warehouse_id');
+    }
+
+    /** مخزن التغذية الفعّال: المحدد للصنف، وإلا الخاص بتصنيفه (ويُتجاهل إن طابق مخزن الصنف) */
+    public function feederWarehouseId(): ?int
+    {
+        $id = $this->feeder_warehouse_id ?: $this->category?->feeder_warehouse_id;
+
+        return ($id && (int) $id !== (int) $this->warehouse_id) ? (int) $id : null;
+    }
+
+    /** رصيد الصنف في مخزن التغذية (يتطلب تحميل علاقة stocks) */
+    public function feederQty(): float
+    {
+        $id = $this->feederWarehouseId();
+
+        return ($id && $this->relationLoaded('stocks'))
+            ? (float) ($this->stocks->firstWhere('warehouse_id', $id)?->quantity ?? 0)
+            : 0.0;
     }
 
     public function warehouse(): BelongsTo

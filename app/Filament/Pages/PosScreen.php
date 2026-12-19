@@ -127,7 +127,7 @@ class PosScreen extends Page
         $warehouseId = $this->defaultWarehouseId;
 
         return Product::query()
-            ->with(['stocks', 'warehouse'])
+            ->with(['stocks', 'warehouse', 'category'])
             ->where('is_active', true)
             ->when($this->categoryId, fn ($q) => $q->where('category_id', $this->categoryId))
             ->when($this->search !== '', function ($q) {

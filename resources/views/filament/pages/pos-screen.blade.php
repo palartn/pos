@@ -41,7 +41,7 @@
                             <span class="pos-badge pos-badge--low">منخفض</span>
                         @endif
                         <span class="pos-product__name">{{ $product->name }}</span>
-                        <span class="pos-product__meta">المخزون: {{ rtrim(rtrim(number_format($product->warehouseQty(), 3, '.', ''), '0'), '.') }} {{ $product->unit }} · {{ $product->warehouse?->name }}</span>
+                        <span class="pos-product__meta">المخزون: {{ rtrim(rtrim(number_format($product->warehouseQty(), 3, '.', ''), '0'), '.') }} {{ $product->unit }} · {{ $product->warehouse?->name }}@if ($product->feederWarehouseId()) · تغذية: {{ rtrim(rtrim(number_format($product->feederQty(), 3, '.', ''), '0'), '.') ?: '0' }}@endif</span>
                         <span class="pos-product__price">₪{{ number_format($product->priceFor($this->priceLevel), 2) }}</span>
                     </button>
                 @empty

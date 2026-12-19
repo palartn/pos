@@ -128,17 +128,21 @@ class CheckoutService
             $stock = app(StockService::class);
 
             foreach ($lines as $l) {
+                // الخصم من مخزن الصنف، وما زاد عن رصيده يُسحب تلقائياً من مخزن التغذية
+                $feederId = $l['product']->feederWarehouseId();
+                $alloc = $stock->deductWithFeeder($l['product'], $l['qty'], $l['warehouseId'], $feederId, 'sale', $sale->invoice_number);
+
                 $sale->items()->create([
                     'product_id' => $l['product']->id,
                     'warehouse_id' => $l['warehouseId'],
+                    'feeder_warehouse_id' => $alloc['feeder'] > 0 ? $feederId : null,
+                    'feeder_qty' => $alloc['feeder'],
                     'product_name' => $l['product']->name,
                     'quantity' => $l['qty'],
                     'unit_price' => $l['price'],
                     'cost_price' => $l['product']->cost_price,
                     'total' => $l['lineTotal'],
                 ]);
-
-                $stock->adjust($l['product']->id, $l['warehouseId'], -$l['qty'], 'sale', $sale->invoice_number);
             }
 
             if ($due > 0) {

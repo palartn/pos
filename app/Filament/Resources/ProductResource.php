@@ -55,6 +55,9 @@ class ProductResource extends Resource
                     ->relationship('warehouse', 'name')->searchable()->preload()->required()
                     ->default(fn () => Warehouse::defaultOrCreate()->id)
                     ->helperText('المخزن الذي يُباع منه الصنف. تغييره من هنا لا ينقل الرصيد؛ للنقل استخدم «نقل إلى مخزن» من القائمة.'),
+                Forms\Components\Select::make('feeder_warehouse_id')->label('مخزن التغذية (اختياري)')
+                    ->relationship('feederWarehouse', 'name')->searchable()->preload()
+                    ->helperText('إذا نفد رصيد الصنف في مخزنه يُسحب الباقي تلقائياً من هذا المخزن عند البيع. اتركه فارغاً لاستخدام إعداد التصنيف.'),
                 Forms\Components\TextInput::make('opening_qty')->label('الكمية الافتتاحية في هذا المخزن')
                     ->numeric()->step(0.001)->minValue(0)->default(0)
                     ->visible(fn (string $operation) => $operation === 'create'),
@@ -78,7 +81,7 @@ class ProductResource extends Resource
     {
         return $table
             ->defaultSort('name')
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['warehouse', 'stocks.warehouse']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['warehouse', 'feederWarehouse', 'category', 'stocks.warehouse']))
             ->columns([
                 Tables\Columns\TextColumn::make('name')->label('الصنف')->searchable()->sortable()->weight('bold'),
                 Tables\Columns\TextColumn::make('barcode')->label('الباركود')->searchable()->placeholder('—')->toggleable(),
@@ -89,6 +92,7 @@ class ProductResource extends Resource
                 Tables\Columns\TextColumn::make('stock')->label('إجمالي المخزون')->sortable()
                     ->formatStateUsing(fn ($state, $record) => rtrim(rtrim(number_format((float) $state, 3, '.', ''), '0'), '.') . ' ' . $record->unit)
                     ->color(fn ($record) => $record->isLowStock() ? 'danger' : null),
+                Tables\Columns\TextColumn::make('feederWarehouse.name')->label('مخزن التغذية')->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('stock_by_warehouse')->label('الأرصدة حسب المخزن')
                     ->state(fn ($record) => $record->stocks
                         ->filter(fn ($s) => (float) $s->quantity != 0)
@@ -154,6 +158,23 @@ class ProductResource extends Resource
                             ->body($errors ? implode("\n", array_slice($errors, 0, 5)) : null);
                         $errors ? $n->warning() : $n->success();
                         $n->send();
+                    }),
+                Tables\Actions\BulkAction::make('set_feeder')
+                    ->label('تحديد مخزن التغذية')
+                    ->icon('heroicon-o-arrows-pointing-in')
+                    ->deselectRecordsAfterCompletion()
+                    ->modalHeading('مخزن التغذية للأصناف المحددة')
+                    ->form([
+                        Forms\Components\Select::make('warehouse_id')->label('مخزن التغذية')
+                            ->options(fn () => Warehouse::where('is_active', true)->orderBy('name')->pluck('name', 'id'))
+                            ->placeholder('بدون مخزن تغذية (إلغاء الإعداد)'),
+                    ])
+                    ->action(function (Collection $records, array $data) {
+                        foreach ($records as $product) {
+                            $product->update(['feeder_warehouse_id' => $data['warehouse_id'] ?: null]);
+                        }
+
+                        Notification::make()->title('تم تحديث مخزن التغذية لـ ' . $records->count() . ' صنف')->success()->send();
                     }),
                 Tables\Actions\BulkAction::make('assign_barcodes')
                     ->label('توليد باركود داخلي للأصناف بلا باركود')

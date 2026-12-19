@@ -122,11 +122,15 @@ class SaleResource extends Resource
                 Infolists\Components\RepeatableEntry::make('items')->hiddenLabel()->schema([
                     Infolists\Components\TextEntry::make('product_name')->label('الصنف'),
                     Infolists\Components\TextEntry::make('warehouse.name')->label('المخزن')->placeholder('—'),
+                    Infolists\Components\TextEntry::make('feeder_qty')->label('من مخزن التغذية')
+                        ->state(fn ($record) => (float) $record->feeder_qty > 0
+                            ? rtrim(rtrim(number_format((float) $record->feeder_qty, 3, '.', ''), '0'), '.') . ' من ' . $record->feederWarehouse?->name
+                            : '—'),
                     Infolists\Components\TextEntry::make('quantity')->label('الكمية')
                         ->formatStateUsing(fn ($state) => rtrim(rtrim(number_format((float) $state, 3, '.', ''), '0'), '.')),
                     Infolists\Components\TextEntry::make('unit_price')->label('السعر')->formatStateUsing($money),
                     Infolists\Components\TextEntry::make('total')->label('الإجمالي')->formatStateUsing($money),
-                ])->columns(5),
+                ])->columns(6),
             ]),
 
             Infolists\Components\Section::make('الحساب')->schema([

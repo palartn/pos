@@ -69,6 +69,62 @@ class StockService
         });
     }
 
+    /** رصيد صنف في مخزن */
+    public function available(int $productId, int $warehouseId): float
+    {
+        return (float) ProductStock::where('product_id', $productId)->where('warehouse_id', $warehouseId)->value('quantity');
+    }
+
+    /**
+     * يخصم الكمية من مخزن الصنف، وإن لم تكفِ يُكمل الباقي من مخزن التغذية (إن وُجد وكفى).
+     * يرجع الكميتين المسحوبتين ['home' => .., 'feeder' => ..]، ويرمي استثناءً إن لم يكفِ الرصيد الكلي.
+     *
+     * @return array{home: float, feeder: float}
+     */
+    public function deductWithFeeder(
+        Product $product,
+        float $qty,
+        int $homeId,
+        ?int $feederId,
+        string $type,
+        ?string $reference = null,
+    ): array {
+        $homeQty = max(0.0, $this->available($product->id, $homeId));
+        $fromHome = round(min($qty, $homeQty), 3);
+        $rest = round($qty - $fromHome, 3);
+
+        if ($rest <= 0) {
+            $this->adjust($product->id, $homeId, -$qty, $type, $reference);
+
+            return ['home' => $qty, 'feeder' => 0.0];
+        }
+
+        if (! $feederId || $feederId === $homeId) {
+            $this->adjust($product->id, $homeId, -$qty, $type, $reference);   // يرمي: الكمية غير كافية في مخزن الصنف
+
+            return ['home' => $qty, 'feeder' => 0.0];
+        }
+
+        $feederQty = max(0.0, $this->available($product->id, $feederId));
+
+        if ($feederQty + 0.0005 < $rest) {
+            $fmt = fn (float $v) => rtrim(rtrim(number_format($v, 3, '.', ''), '0'), '.') ?: '0';
+
+            throw new RuntimeException(
+                "الكمية غير كافية للصنف: {$product->name}. المتوفر في " . Warehouse::whereKey($homeId)->value('name') . ': ' . $fmt($homeQty)
+                . '، وفي مخزن التغذية ' . Warehouse::whereKey($feederId)->value('name') . ': ' . $fmt($feederQty)
+            );
+        }
+
+        if ($fromHome > 0) {
+            $this->adjust($product->id, $homeId, -$fromHome, $type, $reference);
+        }
+
+        $this->adjust($product->id, $feederId, -$rest, $type, $reference, 'سحب تلقائي من مخزن التغذية');
+
+        return ['home' => $fromHome, 'feeder' => $rest];
+    }
+
     public function transfer(int $productId, int $fromId, int $toId, float $qty, ?string $notes = null): void
     {
         if ($fromId === $toId) {
